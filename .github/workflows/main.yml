@@ -10,6 +10,12 @@ jobs:
             [ -f "$f" ] && unzip -q "$f" && break
           done
           ls WidgetStudio
+      - name: Fix code
+        working-directory: WidgetStudio
+        run: |
+          F=app/src/main/java/com/widgetstudio/ui/editor/EditorScreen.kt
+          sed -i 's/androidx.compose.foundation.gestures.detectTapGestures {/detectTapGestures {/' $F
+          sed -i 's/^import androidx.compose.foundation.gestures.detectTransformGestures$/&\nimport androidx.compose.foundation.gestures.detectTapGestures/' $F
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
