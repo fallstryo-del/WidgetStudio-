@@ -16,6 +16,69 @@ jobs:
           F=app/src/main/java/com/widgetstudio/ui/editor/EditorScreen.kt
           sed -i 's/androidx.compose.foundation.gestures.detectTapGestures {/detectTapGestures {/' $F
           sed -i 's/^import androidx.compose.foundation.gestures.detectTransformGestures$/&\nimport androidx.compose.foundation.gestures.detectTapGestures/' $F
+      - name: My schedule
+        working-directory: WidgetStudio
+        run: |
+          cat > app/src/main/java/com/widgetstudio/data/UserSchedule.kt <<'EOF'
+          package com.widgetstudio.data
+
+          import android.content.Context
+
+          object UserSchedule {
+              private fun l(s: String, h1: Int, m1: Int, h2: Int, m2: Int) = Lesson(s, h1 * 60 + m1, h2 * 60 + m2)
+
+              val spec = ScheduleSpec(
+                  listOf(
+                      DaySchedule(true, listOf(
+                          l("География", 8, 55, 9, 35), l("Математика", 9, 50, 10, 30), l("Русский язык", 10, 50, 11, 30),
+                          l("Физкультура", 11, 50, 12, 30), l("Литература", 12, 45, 13, 25), l("История", 13, 40, 14, 20),
+                      )),
+                      DaySchedule(true, listOf(
+                          l("Английский", 9, 0, 9, 45), l("Русский язык", 10, 0, 10, 45), l("Труды", 11, 5, 11, 50),
+                          l("Труды", 12, 10, 12, 55), l("Татарский", 13, 10, 13, 55), l("Математика", 14, 10, 14, 55),
+                      )),
+                      DaySchedule(true, listOf(
+                          l("История", 9, 0, 9, 45), l("Русский язык", 10, 0, 10, 45), l("Биология", 11, 5, 11, 50),
+                          l("Татарский", 12, 10, 12, 55), l("Литература", 13, 10, 13, 55), l("Математическая логика", 14, 10, 14, 55),
+                      )),
+                      DaySchedule(true, listOf(
+                          l("Русский язык", 8, 0, 8, 45), l("История", 9, 0, 9, 45), l("Математика", 10, 0, 10, 45),
+                          l("Английский", 11, 5, 11, 50), l("Литература", 12, 10, 12, 55),
+                      )),
+                      DaySchedule(true, listOf(
+                          l("Русский язык", 9, 0, 9, 45), l("Математика", 10, 0, 10, 45), l("Музыка", 11, 5, 11, 55),
+                          l("Татарский", 12, 10, 12, 55), l("История в лицах", 13, 10, 13, 55), l("Русский язык", 14, 10, 14, 55),
+                      )),
+                      DaySchedule(true, listOf(
+                          l("Английский", 9, 50, 10, 30), l("Математика", 10, 50, 11, 30), l("Физкультура", 11, 50, 12, 30),
+                          l("ИЗО", 12, 45, 13, 25),
+                      )),
+                      DaySchedule(false, emptyList()),
+                  ),
+              )
+
+              suspend fun applyOnce(ctx: Context, repo: Repository) {
+                  val sp = ctx.getSharedPreferences("widget_studio_prefs", Context.MODE_PRIVATE)
+                  if (sp.getBoolean("user_schedule_v1", false)) return
+                  val existing = repo.allSchedules().firstOrNull { it.name == "Основное расписание" } ?: repo.allSchedules().firstOrNull()
+                  repo.saveSchedule(existing?.id, "Моё расписание", spec)
+                  sp.edit().putBoolean("user_schedule_v1", true).apply()
+              }
+          }
+          EOF
+          python3 - <<'PY'
+          def patch(path, old, new):
+              s = open(path, encoding="utf-8").read()
+              assert s.count(old) == 1, (path, old)
+              open(path, "w", encoding="utf-8").write(s.replace(old, new))
+          base = "app/src/main/java/com/widgetstudio/"
+          patch(base + "WidgetStudioApp.kt",
+                "appScope.launch { repo.ensureSeeded() }",
+                "appScope.launch { repo.ensureSeeded(); com.widgetstudio.data.UserSchedule.applyOnce(this@WidgetStudioApp, repo) }")
+          patch(base + "widget/SchoolViews.kt",
+                '"ПЕРЕМЕНА", "Перемена", "до ${fmt(n.start, use24h)}", "До звонка", nextLine("Далее: "),',
+                '"ПЕРЕМЕНА · ДАЛЕЕ", "${s.nextNumber}. ${subject(n, s.nextNumber)}", "${fmt(n.start, use24h)} – ${fmt(n.end, use24h)}", "До звонка", "",')
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
